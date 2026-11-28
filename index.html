@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>かくし丸</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#f4f2ee">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="かくし丸">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{--bg:#f4f2ee;--ink:#1a1a1a;--sub:#7a766e;--line:#dcd8d0;--acc:#e5322d;--panel:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--ink:#f1efea;--sub:#8d8980;--line:#2e2d2a;--panel:#1e1e1d}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
+  overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+#app{height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:12px}
+canvas{display:none;touch-action:none;background:repeating-conic-gradient(#0001 0 25%,#0000 0 50%) 0 0/16px 16px;box-shadow:0 2px 14px #0003}
+#empty{text-align:center;padding:24px}
+#empty .dot{width:96px;height:96px;border-radius:50%;background:var(--ink);margin:0 auto 20px}
+#empty p{margin:0 0 20px;color:var(--sub);font-size:15px;line-height:1.7}
+#bar{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.row{display:flex;align-items:center;gap:14px}
+.row+.row{margin-top:12px}
+input[type=range]{flex:1;accent-color:var(--ink);height:28px}
+input[type=range]:disabled{opacity:.3}
+.sw{display:flex;gap:10px}
+.sw button{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);padding:0}
+.sw button.on{outline:2px solid var(--ink);outline-offset:2px}
+.btns{justify-content:space-between}
+.btn{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:600}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.add{flex:1.3}
+.btn:disabled{opacity:.3}
+.btn:active{transform:scale(.97)}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="empty">
+      <div class="dot"></div>
+      <p>写真を開いて、顔の上に●を置きます。<br>ドラッグで移動、2本指で拡大・縮小。</p>
+      <button class="btn main" id="open0" style="width:200px">写真を開く</button>
+    </div>
+    <canvas id="cv"></canvas>
+  </div>
+  <div id="bar">
+    <div class="row">
+      <input type="range" id="size" min="2" max="100" value="20" disabled aria-label="大きさ">
+      <div class="sw" id="sw"></div>
+    </div>
+    <div class="row btns">
+      <button class="btn" id="open">写真</button>
+      <button class="btn add" id="add" disabled>● 追加</button>
+      <button class="btn" id="del" disabled>削除</button>
+      <button class="btn main" id="save" disabled>保存</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const cv=$('#cv'),ctx=cv.getContext('2d');
+const COLORS=['#000000','#ffffff','#ff3b6b','#ffd400'];
+let img=null,W=0,H=0,items=[],sel=null,color=COLORS[0];
+const pts=new Map();let drag=null,pinch=null,tapEmpty=false,moved=0;
+
+COLORS.forEach((c,i)=>{const b=document.createElement('button');b.style.background=c;b.setAttribute('aria-label','色'+(i+1));
+  if(i===0)b.classList.add('on');
+  b.onclick=()=>{color=c;if(sel)sel.c=c;document.querySelectorAll('#sw button').forEach(x=>x.classList.toggle('on',x===b));draw()};
+  $('#sw').appendChild(b)});
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),1800)}
+const maxR=()=>Math.max(W,H)*0.6, minR=()=>Math.max(W,H)*0.01;
+
+async function load(file){
+  let bmp;
+  try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){bmp=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
+  const w=bmp.width||bmp.naturalWidth,h=bmp.height||bmp.naturalHeight,s=Math.min(1,4096/Math.max(w,h));
+  W=Math.round(w*s);H=Math.round(h*s);cv.width=W;cv.height=H;img=bmp;items=[];sel=null;
+  $('#empty').style.display='none';cv.style.display='block';
+  ['add','save'].forEach(id=>$('#'+id).disabled=false);
+  layout();syncUI();draw();
+}
+function layout(){
+  if(!img)return;const st=$('#stage'),cs=getComputedStyle(st);
+  const aw=st.clientWidth-parseFloat(cs.paddingLeft)*2,ah=st.clientHeight-parseFloat(cs.paddingTop)*2;
+  const k=Math.min(aw/W,ah/H);cv.style.width=W*k+'px';cv.style.height=H*k+'px';
+}
+addEventListener('resize',layout);
+
+function draw(showSel=true){
+  ctx.clearRect(0,0,W,H);if(!img)return;ctx.drawImage(img,0,0,W,H);
+  for(const it of items){ctx.beginPath();ctx.arc(it.x,it.y,it.r,0,Math.PI*2);ctx.fillStyle=it.c;ctx.fill()}
+  if(showSel&&sel){const lw=Math.max(3,W/280);ctx.setLineDash([lw*3,lw*2]);
+    ctx.beginPath();ctx.arc(sel.x,sel.y,sel.r,0,Math.PI*2);
+    ctx.lineWidth=lw*2;ctx.strokeStyle='#0008';ctx.stroke();
+    ctx.lineWidth=lw;ctx.strokeStyle='#fff';ctx.stroke();ctx.setLineDash([])}
+}
+function syncUI(){
+  $('#del').disabled=!sel;$('#size').disabled=!sel;
+  if(sel){$('#size').value=Math.round(sel.r/maxR()*100)}
+}
+function pt(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+function hit(p){const tol=22*W/cv.getBoundingClientRect().width;
+  for(let i=items.length-1;i>=0;i--){const it=items[i];if(Math.hypot(p.x-it.x,p.y-it.y)<=it.r+tol)return it}return null}
+const dist=()=>{const a=[...pts.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1};
+const clampR=r=>Math.min(maxR(),Math.max(minR(),r));
+
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);const p=pt(e);pts.set(e.pointerId,p);
+  if(pts.size===1){moved=0;const h=hit(p);
+    if(h){sel=h;items.push(items.splice(items.indexOf(h),1)[0]);drag={dx:p.x-h.x,dy:p.y-h.y};tapEmpty=false}
+    else{drag=null;tapEmpty=true}
+    syncUI();
+  }else if(pts.size===2){tapEmpty=false;drag=null;if(sel)pinch={d:dist(),r:sel.r}}
+  draw();
+});
+cv.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;const p=pt(e);moved+=Math.hypot(p.x-pts.get(e.pointerId).x,p.y-pts.get(e.pointerId).y);
+  pts.set(e.pointerId,p);
+  if(moved>W*0.01)tapEmpty=false;
+  if(pts.size>=2&&pinch&&sel){sel.r=clampR(pinch.r*dist()/pinch.d);syncUI()}
+  else if(pts.size===1&&drag&&sel){sel.x=p.x-drag.dx;sel.y=p.y-drag.dy}
+  draw();
+});
+function up(e){
+  pts.delete(e.pointerId);
+  if(pts.size===1&&sel){const p=[...pts.values()][0];drag={dx:p.x-sel.x,dy:p.y-sel.y};pinch=null}
+  if(pts.size===0){drag=null;pinch=null;if(tapEmpty){sel=null;syncUI();draw()}tapEmpty=false}
+}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{if(!sel)return;e.preventDefault();sel.r=clampR(sel.r*Math.exp(-e.deltaY*0.0015));syncUI();draw()},{passive:false});
+
+$('#size').oninput=e=>{if(sel){sel.r=clampR(e.target.value/100*maxR());draw()}};
+$('#add').onclick=()=>{const it={x:W/2,y:H/2,r:Math.min(W,H)*0.12,c:color};items.push(it);sel=it;syncUI();draw()};
+$('#del').onclick=()=>{if(!sel)return;items=items.filter(i=>i!==sel);sel=null;syncUI();draw()};
+const pick=()=>$('#file').click();
+$('#open').onclick=pick;$('#open0').onclick=pick;
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){try{await load(f)}catch(x){toast('読み込めませんでした')}}};
+
+$('#save').onclick=async()=>{
+  draw(false);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));draw();
+  if(!blob){toast('保存に失敗しました');return}
+  const file=new File([blob],'kakushi-'+Date.now()+'.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('保存しました');
+};
+
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
