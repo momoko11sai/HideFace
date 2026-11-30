@@ -40,6 +40,10 @@ input[type=range]{width:100%;accent-color:var(--ink);height:30px;margin:0 0 6px}
 #pdot{position:absolute;right:6px;bottom:6px;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--panel);display:none}
 #photo{position:fixed;display:none;left:12px;top:calc(env(safe-area-inset-top,0px) + 20px);background:var(--panel);border:1px solid var(--line);width:42px;height:42px}
 #photo svg{width:22px;height:22px}
+#pasteBtn{position:fixed;display:none;left:62px;top:calc(env(safe-area-inset-top,0px) + 20px);background:var(--panel);border:1px solid var(--line);width:42px;height:42px}
+#pasteBtn svg{width:22px;height:22px}
+.big.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--ink);margin-top:12px}
+.hint{margin:12px 0 0;color:var(--sub);font-size:13px;line-height:1.6}
 #loupe{position:fixed;display:none;width:64px;height:64px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 1px #0004,0 4px 14px #0005;transform:translate(-50%,-50%);pointer-events:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
@@ -52,6 +56,8 @@ input[type=range]{width:100%;accent-color:var(--ink);height:30px;margin:0 0 6px}
       <div class="dot"></div>
       <p>写真を開くと、白い●が中央に置かれます。<br>画面のどこをドラッグしても●が動き、<br>2本指で大きさを変えられます。</p>
       <button class="big" id="open0">写真を開く</button>
+      <br><button class="big ghost" id="paste0">貼り付けて開く</button>
+      <p class="hint">写真アプリで写真を「コピー」してから押すと、<br>選択画面なしでそのまま開けます。</p>
     </div>
     <canvas id="cv"></canvas>
   </div>
@@ -68,6 +74,7 @@ input[type=range]{width:100%;accent-color:var(--ink);height:30px;margin:0 0 6px}
   </div>
 </div>
 <button class="ib" id="photo" aria-label="写真を変更"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
+<button class="ib" id="pasteBtn" aria-label="貼り付けて開く"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 11h6"/><path d="M9 15h4"/></svg></button>
 <div id="loupe"></div>
 <input type="file" id="file" accept="image/*" hidden>
 <div id="toast"></div>
@@ -90,7 +97,7 @@ async function load(file){
   W=Math.round(w*s);H=Math.round(h*s);cv.width=W;cv.height=H;img=bmp;
   base=document.createElement('canvas');base.width=W;base.height=H;base.getContext('2d').drawImage(img,0,0,W,H);
   dots=[{x:W/2,y:H/2,r:Math.min(W,H)*0.12,color:'#ffffff'}];sel=0;syncColor();
-  $('#empty').style.display='none';cv.style.display='block';$('#bar').style.display='block';$('#photo').style.display='grid';
+  $('#empty').style.display='none';cv.style.display='block';$('#bar').style.display='block';$('#photo').style.display='grid';$('#pasteBtn').style.display='grid';
   layout();syncSize();draw();
 }
 function layout(){
@@ -188,6 +195,25 @@ cv.addEventListener('wheel',e=>{e.preventDefault();if(!cur())return;cur().r=clam
 const open=()=>$('#file').click();
 $('#open0').onclick=open;$('#photo').onclick=open;
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){try{await load(f)}catch(x){toast('読み込めませんでした')}}};
+
+// 写真アプリで「コピー」した写真を、ピッカーを経由せずに開く
+async function pasteOpen(){
+  try{
+    const items=await navigator.clipboard.read();
+    for(const it of items){
+      const t=it.types.find(x=>x.indexOf('image/')===0);
+      if(t){await load(await it.getType(t));return}
+    }
+    toast('クリップボードに写真がありません');
+  }catch(e){toast('貼り付けできませんでした。写真で「コピー」してから押してね')}
+}
+$('#paste0').onclick=pasteOpen;$('#pasteBtn').onclick=pasteOpen;
+document.addEventListener('paste',async e=>{
+  const it=(e.clipboardData||{}).items||[];
+  for(const x of it){
+    if(x.type&&x.type.indexOf('image/')===0){try{await load(x.getAsFile())}catch(_){toast('読み込めませんでした')}return}
+  }
+});
 
 $('#save').onclick=async()=>{
   showRing=false;draw();
