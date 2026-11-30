@@ -19,26 +19,29 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
   font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif;
   overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#app{height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#app{height:100dvh;display:flex;flex-direction:column;padding-top:calc(env(safe-area-inset-top,0px) + 8px)}
 #stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:12px}
 canvas{display:none;touch-action:none;background:repeating-conic-gradient(#0001 0 25%,#0000 0 50%) 0 0/16px 16px;box-shadow:0 2px 14px #0003}
 #empty{text-align:center;padding:24px}
 #empty .dot{width:96px;height:96px;border-radius:50%;background:var(--ink);margin:0 auto 20px}
 #empty p{margin:0 0 20px;color:var(--sub);font-size:15px;line-height:1.7}
-.big{height:46px;width:200px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;font-weight:600}
+.big{height:46px;width:200px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font:inherit;font-size:15px;font-weight:600;transition:transform .15s ease-out}
+.big:active{transform:scale(.96)}
 #bar{display:none;background:var(--panel);border-top:1px solid var(--line);padding:10px 20px calc(10px + env(safe-area-inset-bottom,0px))}
 .row{display:flex;align-items:center;justify-content:space-between}
 input[type=range]{width:100%;accent-color:var(--ink);height:30px;margin:0 0 6px}
-.ib{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink);padding:0;display:grid;place-items:center;position:relative}
+.ib{width:48px;height:48px;border-radius:50%;border:0;background:transparent;color:var(--ink);padding:0;display:grid;place-items:center;position:relative;transition:transform .15s ease-out}
+.ib.sm{width:42px;height:42px;color:var(--sub)}
+.ib.sm svg{width:22px;height:22px}
 .ib svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.ib:active{transform:scale(.92)}
+.ib:active{transform:scale(.96)}
 .sw i{display:block;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line)}
 .on::after{content:"";position:absolute;inset:3px;border-radius:50%;border:2px solid var(--ink)}
 #pdot{position:absolute;right:6px;bottom:6px;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--panel);display:none}
-#photo{position:fixed;display:none;left:12px;top:calc(env(safe-area-inset-top,0px) + 10px);background:var(--panel);border:1px solid var(--line);width:42px;height:42px}
+#photo{position:fixed;display:none;left:12px;top:calc(env(safe-area-inset-top,0px) + 20px);background:var(--panel);border:1px solid var(--line);width:42px;height:42px}
 #photo svg{width:22px;height:22px}
 #loupe{position:fixed;display:none;width:64px;height:64px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 1px #0004,0 4px 14px #0005;transform:translate(-50%,-50%);pointer-events:none}
-#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 </style>
 </head>
@@ -59,18 +62,21 @@ input[type=range]{width:100%;accent-color:var(--ink);height:30px;margin:0 0 6px}
       <button class="ib sw on" id="cWhite" aria-label="白"><i style="background:#fff"></i></button>
       <button class="ib" id="pick" aria-label="スポイト"><svg viewBox="0 0 24 24"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg><span id="pdot"></span></button>
       <button class="ib" id="save" aria-label="保存"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
+      <button class="ib sm" id="add" aria-label="●を追加"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg></button>
+      <button class="ib sm" id="del" aria-label="選択中の●を削除" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg></button>
     </div>
   </div>
 </div>
 <button class="ib" id="photo" aria-label="写真を変更"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
 <div id="loupe"></div>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*" multiple hidden>
 <div id="toast"></div>
 <script>
 const $=s=>document.querySelector(s);
 const cv=$('#cv'),ctx=cv.getContext('2d'),loupe=$('#loupe');
-let img=null,base=null,W=0,H=0,color='#ffffff',picking=false;
-const o={x:0,y:0,r:0};
+let img=null,base=null,W=0,H=0,picking=false;
+let dots=[],sel=0,showRing=true;
+const cur=()=>dots[sel];
 const pts=new Map();let g=null;
 const maxR=()=>Math.max(W,H)*0.6,minR=()=>Math.max(W,H)*0.01,clampR=r=>Math.min(maxR(),Math.max(minR(),r));
 
@@ -83,7 +89,7 @@ async function load(file){
   const w=bmp.width||bmp.naturalWidth,h=bmp.height||bmp.naturalHeight,s=Math.min(1,4096/Math.max(w,h));
   W=Math.round(w*s);H=Math.round(h*s);cv.width=W;cv.height=H;img=bmp;
   base=document.createElement('canvas');base.width=W;base.height=H;base.getContext('2d').drawImage(img,0,0,W,H);
-  o.x=W/2;o.y=H/2;o.r=Math.min(W,H)*0.12;setColor('#ffffff');
+  dots=[{x:W/2,y:H/2,r:Math.min(W,H)*0.12,color:'#ffffff'}];sel=0;syncColor();
   $('#empty').style.display='none';cv.style.display='block';$('#bar').style.display='block';$('#photo').style.display='grid';
   layout();syncSize();draw();
 }
@@ -96,32 +102,53 @@ addEventListener('resize',layout);
 new ResizeObserver(layout).observe($('#stage'));
 
 function draw(){
+  if(!base)return;
   ctx.drawImage(base,0,0);
-  ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  for(const d of dots){ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,Math.PI*2);ctx.fillStyle=d.color;ctx.fill()}
+  if(showRing&&dots.length>1&&cur()){
+    const d=cur();ctx.beginPath();ctx.arc(d.x,d.y,d.r,0,Math.PI*2);
+    ctx.lineWidth=Math.max(2,W*0.004);ctx.strokeStyle='rgba(128,128,128,.85)';
+    ctx.setLineDash([Math.max(6,W*0.012),Math.max(4,W*0.008)]);ctx.stroke();ctx.setLineDash([]);
+  }
 }
-const syncSize=()=>{$('#size').value=Math.round(o.r/maxR()*100)};
-function setColor(c,custom){
-  color=c;
+const syncSize=()=>{if(cur())$('#size').value=Math.round(cur().r/maxR()*100)};
+function syncColor(){
+  const c=cur()?cur().color:'#ffffff';
   $('#cBlack').classList.toggle('on',c==='#000000');
   $('#cWhite').classList.toggle('on',c==='#ffffff');
   const isCustom=c!=='#000000'&&c!=='#ffffff';
   $('#pick').classList.toggle('on',isCustom);
   $('#pdot').style.display=isCustom?'block':'none';$('#pdot').style.background=c;
-  if(img)draw();
+  $('#del').style.display=dots.length>1?'grid':'none';
+}
+function setColor(c){
+  if(!cur())return;
+  cur().color=c;syncColor();draw();
 }
 $('#cBlack').onclick=()=>{setPick(false);setColor('#000000')};
 $('#cWhite').onclick=()=>{setPick(false);setColor('#ffffff')};
 function setPick(v){picking=v;$('#pick').style.background=v?'#8882':'transparent';if(!v)loupe.style.display='none'}
 $('#pick').onclick=()=>setPick(!picking);
-$('#size').oninput=e=>{o.r=clampR(e.target.value/100*maxR());draw()};
+$('#size').oninput=e=>{if(!cur())return;cur().r=clampR(e.target.value/100*maxR());draw()};
+
+$('#add').onclick=()=>{
+  if(!img||dots.length>=10)return;
+  dots.push({x:W/2+(dots.length%3-1)*W*0.05,y:H/2+(dots.length%2?H*0.05:-H*0.02),r:Math.min(W,H)*0.12,color:cur()?cur().color:'#ffffff'});
+  sel=dots.length-1;syncSize();syncColor();draw();toast('●を追加しました');
+};
+$('#del').onclick=()=>{
+  if(dots.length<=1)return;
+  dots.splice(sel,1);sel=Math.max(0,sel-1);syncSize();syncColor();draw();
+};
 
 const P=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}};
 const dist=a=>Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1;
 const mid=a=>({x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2});
 function begin(){
-  const a=[...pts.values()];
-  if(a.length===1)g={t:'d',p:a[0],x:o.x,y:o.y};
-  else if(a.length>=2)g={t:'p',d:dist(a),m:mid(a),x:o.x,y:o.y,r:o.r};
+  const a=[...pts.values()];const d=cur();
+  if(!d){g=null;return}
+  if(a.length===1)g={t:'d',p:a[0],x:d.x,y:d.y};
+  else if(a.length>=2)g={t:'p',d:dist(a),m:mid(a),x:d.x,y:d.y,r:d.r};
   else g=null;
 }
 function sample(p){
@@ -138,29 +165,34 @@ function pickAt(e){
 cv.addEventListener('pointerdown',e=>{
   cv.setPointerCapture(e.pointerId);
   if(picking){pickAt(e);return}
-  pts.set(e.pointerId,P(e));begin();
+  const p=P(e);
+  for(let i=dots.length-1;i>=0;i--){const d=dots[i];if(Math.hypot(p.x-d.x,p.y-d.y)<=d.r){if(i!==sel){sel=i;syncSize();syncColor();draw()}break}}
+  pts.set(e.pointerId,p);begin();
 });
 cv.addEventListener('pointermove',e=>{
   if(picking){if(e.buttons||e.pressure>0)pickAt(e);return}
   if(!pts.has(e.pointerId))return;pts.set(e.pointerId,P(e));if(!g)return;
+  const d=cur();if(!d)return;
   const a=[...pts.values()];
-  if(g.t==='d'){o.x=g.x+a[0].x-g.p.x;o.y=g.y+a[0].y-g.p.y}
-  else{const m=mid(a);o.r=clampR(g.r*dist(a)/g.d);o.x=g.x+m.x-g.m.x;o.y=g.y+m.y-g.m.y;syncSize()}
-  o.x=Math.max(0,Math.min(W,o.x));o.y=Math.max(0,Math.min(H,o.y));draw();
+  if(g.t==='d'){d.x=g.x+a[0].x-g.p.x;d.y=g.y+a[0].y-g.p.y}
+  else{const m=mid(a);d.r=clampR(g.r*dist(a)/g.d);d.x=g.x+m.x-g.m.x;d.y=g.y+m.y-g.m.y;syncSize()}
+  d.x=Math.max(0,Math.min(W,d.x));d.y=Math.max(0,Math.min(H,d.y));draw();
 });
 function up(e){
   if(picking){if(picked){setColor(picked);picked=null}setPick(false);return}
   pts.delete(e.pointerId);begin();
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{e.preventDefault();o.r=clampR(o.r*Math.exp(-e.deltaY*0.0015));syncSize();draw()},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!cur())return;cur().r=clampR(cur().r*Math.exp(-e.deltaY*0.0015));syncSize();draw()},{passive:false});
 
 const open=()=>$('#file').click();
 $('#open0').onclick=open;$('#photo').onclick=open;
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){try{await load(f)}catch(x){toast('読み込めませんでした')}}};
 
 $('#save').onclick=async()=>{
+  showRing=false;draw();
   const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  showRing=true;draw();
   if(!blob){toast('保存に失敗しました');return}
   const file=new File([blob],'kakushi-'+Date.now()+'.png',{type:'image/png'});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
