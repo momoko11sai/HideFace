@@ -1,4 +1,4 @@
-const C='kakushi-v3';
+const C='kakushi-v4';
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(C).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest']).catch(()=>{})));
   self.skipWaiting();
